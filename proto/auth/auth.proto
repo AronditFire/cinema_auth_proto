@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package auth.v1;
+
+option go_package = "github.com/AronditFire/cinema_auth_proto/gen/go;authv1";
+
+import "google/protobuf/timestamp.proto";
+
+// Роли пользователя.
+enum Role {
+  ROLE_UNKNOWN = 0;
+  ROLE_USER    = 1;
+  ROLE_ADMIN   = 2;
+}
+
+
+message User {
+  int64 id                  = 1;
+  string email              = 2;
+  Role role                 = 4;
+}
+
+// Набор токенов, который мы возвращаем клиенту.
+message Tokens {
+  string access_token = 1;
+  google.protobuf.Timestamp access_token_expires_at = 2;
+
+  string refresh_token = 3;
+  google.protobuf.Timestamp refresh_token_expires_at = 4;
+
+  string session_id = 5;
+}
+
+service AuthService {
+  // Регистрация пользователя.
+  rpc SignUp(SignUpReq) returns (SignUpResp);
+
+  // Логин: создаём refresh-сессию (Redis) + выдаём короткий access JWT.
+  rpc SignIn(SignInReq) returns (SignInResp);
+
+  // инвалидируем старый sid, создаём новый, выдаём новый access.
+  rpc Refresh(RefreshReq) returns (RefreshResp);
+
+  // Профиль текущего пользователя
+  rpc GetProfile(GetProfileReq) returns (GetProfileResp);
+
+  // Админ меняет роль пользователя.
+  rpc UpdateUserRole(UpdateUserRoleReq) returns (UpdateUserRoleResp);
+
+  // Выход с текущего устройства
+  rpc Logout(LogoutReq) returns (LogoutResp);
+
+  // Выход со всех устройств
+  rpc LogoutAll(LogoutAllReq) returns (LogoutAllResp);
+
+  // Публичные ключи для проверки JWT (JWKS). Будет кэшировать API Gateway и другие сервисы.
+  rpc GetJWKS(GetJWKSReq) returns (GetJWKSResp);
+}
+
+
+message SignUpReq {
+  string email = 1;
+  string password = 3;
+}
+
+message SignUpResp {
+  User user = 1;
+  Tokens tokens = 2;
+}
+
+message SignInReq {
+  string email = 1;
+  string password = 2;
+
+  // Привязка refresh к устройству:
+  string fingerprint = 3; // хеш от device-данных
+  string ip = 4;
+  string user_agent = 5;
+}
+
+message SignInResp {
+  User user = 1;
+  Tokens tokens = 2;
+}
+
+message RefreshReq {
+  string refresh_token = 1;
+  string fingerprint = 2;
+  string ip = 3;
+  string user_agent = 4;
+}
+
+message RefreshResp {
+  Tokens tokens = 1;
+}
+
+message GetProfileReq {}
+
+message GetProfileResp {
+  User user = 1;
+}
+
+message UpdateUserRoleReq {
+  int64 user_id = 1;
+  Role role = 2;
+}
+
+message UpdateUserRoleResp {
+  User user = 1;
+}
+
+message LogoutReq {
+  string refresh_token = 1; // какой sid гасим (из cookie)
+}
+
+message LogoutResp {}
+
+message LogoutAllReq {} // user_id берём из access JWT контекста
+
+message LogoutAllResp {
+  int64 revoked_sessions = 1; // сколько сессий удалили
+}
+
+message GetJWKSReq {}
+
+message GetJWKSResp {
+  string jwks_json = 1;
+  string etag = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
